@@ -1,12 +1,12 @@
 function build_circuit_model(opts)
 %BUILD_CIRCUIT_MODEL  Genera Boost_Circuit_MPC.slx (esquema circuital real).
 %
-%  Construye un modelo Simulink que valida el L-MPC del proyecto
-%  ProgramTesis sobre el convertidor Boost modelado como ESQUEMA CIRCUITAL
-%  con Simscape Electrical (componentes físicos: inductor, capacitor,
-%  resistor, MOSFET y diodo conectados eléctricamente). El controlador
-%  L-MPC se REUTILIZA desde ProgramTesis vía coder.extrinsic; no se
-%  duplican parámetros ni se reimplementa el algoritmo.
+%  Construye un modelo Simulink que valida el L-MPC del proyecto sobre el
+%  convertidor Boost modelado como esquema circuital con Simscape
+%  Electrical (inductor, capacitor, resistor, MOSFET y diodo conectados
+%  eléctricamente). El controlador L-MPC se reutiliza desde lib/
+%  vía coder.extrinsic; no se duplican parámetros ni se reimplementa el
+%  algoritmo.
 %
 %  USO:
 %      build_circuit_model();                          % por defecto
@@ -19,11 +19,11 @@ function build_circuit_model(opts)
 %  REQUISITOS:
 %      - Simscape (base)
 %      - Simscape Electrical (toolbox)
-%      - Carpeta hermana ProgramTesis/matlab/ (parámetros y MPC reales)
+%      - Carpeta lib/ local (árbol y controlador L-MPC)
 %
-%  Salida: EsquemaCircuital/models/Boost_Circuit_MPC.slx
-%
-%  Autor: Plan de corrección — Universidad Distrital FJC, 2026
+%  Salida: models/Boost_Circuit_MPC.slx
+
+
 
     if nargin < 1, opts = struct(); end
     if ~isfield(opts,'open'),  opts.open  = true; end
@@ -54,16 +54,16 @@ function build_circuit_model(opts)
         opts.predictor_in_loop = true;
     end
     if ~isfield(opts,'mdl_name'), opts.mdl_name = 'Boost_Circuit_MPC'; end
-    % Driver de perturbacion OPCIONAL (verificado): ruido gaussiano en la medida
-    % vC (meas_noise_sigma>0 [V]). NOTA: el escalon de Vin (fuente controlada) NO
-    % esta soportado aun — el mapeo de puertos electricos/senal de la Controlled
-    % Voltage Source choca con el ruteo Simscape por coordenadas del generador y
-    % debe completarse/verificarse en Simulink interactivo (esta maquina ademas no
-    % puede guardar .slx por falta de JRE en MATLAB).
+% Driver de perturbación opcional: ruido gaussiano en la medida vC
+% (meas_noise_sigma>0 [V]). El escalón de Vin (fuente controlada) no está
+% soportado: el mapeo de puertos eléctricos/seánal de la Controlled Voltage
+% Source debe completarse en Simulink interactivo.
+
+
     if ~isfield(opts,'meas_noise_sigma'),opts.meas_noise_sigma= 0.0;   end
 
     % ------------------------------------------------------------------
-    % 0) Verificación de toolboxes (NO falsificar: si faltan, abortar)
+% 0) Verificación de toolboxes (si faltan, abortar)
     % ------------------------------------------------------------------
     have_simscape    = check_toolbox_installed('simscape');
     have_electrical  = check_toolbox_installed('sps') || ...
@@ -88,7 +88,7 @@ function build_circuit_model(opts)
 
     % ------------------------------------------------------------------
     % 1) Localizar carpeta `lib/` LOCAL (encapsulada — no depende de
-    %    ProgramTesis). Contiene la copia autocontenida de boost_config_sim,
+%    lib/). Contiene la copia autocontenida de boost_config_sim,
     %    mpc_step_sim y todas las dependencias del controlador L-MPC.
     % ------------------------------------------------------------------
     here    = fileparts(mfilename('fullpath'));
@@ -331,8 +331,8 @@ function build_circuit_model(opts)
     % Sin esto, el FIR arranca en 0 y durante los primeros N_pwm pasos
     % entrega un promedio creciente desde 0 hasta v_C real; en lazo
     % cerrado eso confunde al MPC que ve vC≈0 durante el primer Ts_ctrl
-    % y comanda duty máximo, disparando el bang-bang (verificado con
-    % traza temporal: en t=0 vC_MA=0.48 V mientras la planta tiene 24 V).
+    % y comanda duty máximo, disparando el bang-bang (en t=0
+    % vC_MA=0.48 V mientras la planta tiene 24 V).
     if opts.predictor_in_loop && ~opts.use_iL_sensor
         vC_MA_IC = 'p.Vref';
     else
@@ -431,8 +431,8 @@ function build_circuit_model(opts)
     %  Output : iL_hat       -> hacia MPC_Controller/1  y  Log_iL_hat
     %
     %  El bloque ejecuta el EKF sobre el modelo promediado bilineal del
-    %  Boost (lib/control/iL_predictor_ekf.m) y se valida en hardware
-    %  TI C2000 vía codegen del subsistema.  El sensor iL_sensor del
+    %  Boost (lib/control/iL_predictor_step.m) y se valida en hardware
+    %  TI C2000 vía codegen del subsistema. El sensor iL_sensor del
     %  esquema Simscape PERMANECE en el modelo SOLO para registro y
     %  comparación con la predicción (no entra al lazo de control).
     add_block('simulink/User-Defined Functions/MATLAB Function', ...
@@ -456,7 +456,7 @@ function build_circuit_model(opts)
     set_chart_sample_time([mdl_name '/iL_Predictor'], Ts_ctrl);
 
     % ------------------------------------------------------------------
-    % 7) LOGGING (mismo formato/nombres que ProgramTesis para reuso)
+    % 7) LOGGING
     % ------------------------------------------------------------------
     %  iL: si el sensor está presente, se registra desde ZOH_iL.
     %       si NO está presente (modo deployment), se registra
@@ -499,8 +499,7 @@ function build_circuit_model(opts)
         'SampleTime', num2str(Ts_ctrl));
 
     % Scope de diagnóstico. Con sensor se muxean 4 trazas [vC; iL_real; iL_hat; d]
-    % para poder COMPARAR el estimado del EKF contra la corriente real EN EL MISMO
-    % scope (antes solo se veia iL_real -> era imposible juzgar el EKF con sensor).
+    % para comparar el estimado del EKF contra la corriente real en el mismo
     % Sin sensor: 3 trazas [vC; iL_hat; d] (no hay iL_real medida).
     n_scope = 3; if opts.use_iL_sensor, n_scope = 4; end
     add_block('simulink/Signal Routing/Mux', [mdl_name '/MuxScope'], ...
@@ -510,7 +509,7 @@ function build_circuit_model(opts)
     set_param([mdl_name '/Scope'], 'NumInputPorts','1');
 
     % ------------------------------------------------------------------
-    % 8) CONEXIONES (usando nombres reales de puertos verificados)
+    % 8) CONEXIONES (usando nombres reales de puertos)
     % ------------------------------------------------------------------
     % Topología Boost:
     %   Vin(+) ─ L ─ iL_sensor ─┬─ Diodo ánodo  Diodo cátodo ─┬─ C ─┬─ R ─┬─ vCs(+) ── GND
@@ -520,7 +519,7 @@ function build_circuit_model(opts)
     %                       MOSFET source ──── GND                              GND
     %   Vin(-) ──── GND                                                          │
     %
-    % Puertos verificados (Simscape R2025b):
+    % Puertos (Simscape R2025b):
     %   DC Voltage Source : LConn1 (+) / RConn1 (-)
     %   L, R, C, Diodo    : LConn1 / RConn1 (Diodo: LConn1=ánodo, RConn1=cátodo)
     %   Current Sensor    : LConn1 (+ elec), RConn2 (- elec), RConn1 (señal PS)
@@ -724,7 +723,7 @@ function build_circuit_model(opts)
     % "Undefined function 'mpc_step_sim'" cuando el usuario ejecuta el
     % modelo sin haber llamado antes a run_circuit_sim.m. Usa una ruta
     % RELATIVA al .slx, manteniendo la portabilidad de la carpeta
-    % EsquemaCircuital/ completa.
+    % RELATIVA al .slx, manteniendo la portabilidad de la carpeta.
     preload = [ ...
         'try, ' ...
         'this_dir = fileparts(which(bdroot)); ' ...
@@ -789,8 +788,8 @@ function tf = check_toolbox_installed(name)
 end
 
 function code = build_mpc_wrapper_code(auto_sel)
-%  Reusa mpc_step_sim de ProgramTesis vía coder.extrinsic. Idéntico al
-%  patrón de build_switching_model.m para garantizar coherencia.
+%  Reutiliza mpc_step_sim de lib/ vía coder.extrinsic.
+%  auto_sel=true -> 4 entradas (iL, vC, i_meas, sensor_present) para la
 %  auto_sel=true -> 4 entradas (iL, vC, i_meas, sensor_present) para la
 %  seleccion automatica de fuente; false -> firma historica (iL, vC).
     if nargin < 1, auto_sel = false; end

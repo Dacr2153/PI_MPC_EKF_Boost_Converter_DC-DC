@@ -1,44 +1,37 @@
 function [use_meas, i_use, health, st] = sensor_health_check(i_meas, sensor_present, iL_pred, d_prev, p, st) %#codegen
-%SENSOR_HEALTH_CHECK  Validacion explicita de un sensor de corriente y seleccion
-%                     segura de la fuente de iL (medida vs. prediccion EKF).
+%SENSOR_HEALTH_CHECK  Validación explícita de un sensor de corriente y
+%                     selección segura de la fuente de iL (medida vs. predicción EKF).
 %
-%  Decide, en tiempo real y de forma NO ambigua, si la lectura de un sensor de
-%  corriente (shunt de entrada: en un boost i_in == iL) es CONFIABLE. Si lo es
-%  -> se usa la MEDIDA (canal B del EKF v3, carga plenamente observable). Si el
-%  sensor no existe, no esta presente, o FALLA cualquier chequeo de salud -> se
-%  cae de forma SEGURA a la PREDICCION sensorless (canal A, solo vC).
+%  Decide en tiempo real si la lectura de un sensor de corriente (shunt de
+%  entrada: en un boost i_in == iL) es confiable. Si lo es, se usa la medida
+%  (canal B del EKF v3, carga plenamente observable); si el sensor no existe,
+%  no está presente o falla cualquier chequeo, se cae a la predicción
+%  sensorless (canal A, solo vC).
 %
-%  DISENO (por que asi):
-%    - Estado ENTRA y SALE por `st` (sin persistent interno): cada punto de
-%      llamada (lazo de regulacion y lazo de proteccion) mantiene su PROPIO `st`,
-%      evitando el bug de "doble-avance" del buffer que tendria un persistent
-%      compartido llamado dos veces por periodo (misma leccion que las dos
-%      instancias separadas del EKF v3).
-%    - FALLBACK SEGURO: ante cualquier duda -> prediccion. Adopcion LENTA del
-%      sensor (n_confirm), abandono RAPIDO (n_drop) -> nunca se queda "colgado"
-%      de un sensor que empieza a mentir.
-%    - Compatibilidad exacta: con sensor_present=false el resultado es
-%      use_meas=false, i_use=NaN desde la PRIMERA muestra -> comportamiento
-%      identico al sensorless actual (el EKF recibe NaN como hoy).
-%    - Codegen-safe: sin try/catch, sin evalin, arrays de tamano FIJO.
+%  Diseño:
+%    - El estado entra y sale por `st` (sin persistent interno): cada punto
+%      de llamada (lazo de regulación y lazo de protección) mantiene su
+%      propio `st`.
+%    - Fallback seguro: ante cualquier duda -> predicción. Adopción lenta
+%      del sensor (n_confirm), abandono rápido (n_drop).
+%    - Con sensor_present=false el resultado es use_meas=false, i_use=NaN
+%      desde la primera muestra (comportamiento sensorless).
+%    - Codegen-safe: sin try/catch, sin evalin, arrays de tamaño fijo.
 %
 %  ENTRADAS:
 %    i_meas          lectura del sensor de corriente [A] (NaN si no hay sensor)
 %    sensor_present  flag de hardware: hay un sensor cableado (logical)
-%    iL_pred         prediccion actual de iL del EKF [A] (plausibilidad + deteccion
-%                    de "pegado": si la prediccion se mueve, el sensor esta plano
-%                    y ademas discrepan > stuck_resid_min (0.5 A) -> stuck)
+%    iL_pred         predicción actual de iL del EKF [A] (plausibilidad +
+%                    detección de "pegado")
 %    d_prev          duty previo [-] (retenido por compatibilidad de firma)
-%    p               parametros (usa el sub-struct p.sens.*)
+%    p               parámetros (usa el sub-struct p.sens.*)
 %    st              estado (usar sensor_health_init() en la primera llamada)
 %
 %  SALIDAS:
-%    use_meas   logical: true -> usar i_meas; false -> usar prediccion
-%    i_use      i_meas si use_meas; NaN si no (lo que se pasa al 3er arg de v3)
-%    health     struct de diagnostico (flags de cada chequeo + contadores)
-%    st         estado actualizado (realimentar en la proxima llamada)
-%
-%  Autor: EsquemaCircuitalPredictivo — Universidad Distrital FJC, 2026
+%    use_meas   logical: true -> usar i_meas; false -> usar predicción
+%    i_use      i_meas si use_meas; NaN si no
+%    health     struct de diagnóstico (flags de cada chequeo + contadores)
+%    st         estado actualizado (realimentar en la próxima llamada)
 
     s = p.sens;
 
@@ -78,11 +71,10 @@ function [use_meas, i_use, health, st] = sensor_health_check(i_meas, sensor_pres
     if st.count < N, st.count = st.count + 1; end
 
     % --- Chequeo 4: sensor "pegado"/muerto ---
-    % Un sensor muerto entrega una lectura ~PLANA aunque la corriente REAL cambie.
-    % Discriminador correcto: la PREDICCION del EKF se mueve (la corriente real
-    % cambia) PERO el sensor no. Si ambos estan planos (carga en regimen), es
-    % legitimo -> NO se marca stuck (evita el falso positivo de usar solo el duty,
-    % que en regimen tiene dither > umbral con corriente constante).
+    % Un sensor muerto entrega una lectura plana aunque la corriente real
+    % cambie. Discriminador: la predicción del EKF se mueve pero el sensor
+    % no, y además ambos discrepan. Si ambos están planos (carga en régimen)
+    % es legítimo y no se marca stuck.
     stuck = false;
     if st.count >= N
         imax = st.buf(1); imin = st.buf(1);
@@ -95,17 +87,8 @@ function [use_meas, i_use, health, st] = sensor_health_check(i_meas, sensor_pres
         end
         pred_moved = (pmax - pmin) >= s.stuck_range_min;   % la corriente real cambia
         i_flat     = (imax - imin) <  s.stuck_range_min;   % el sensor no
-        % BUGFIX (falso positivo MEDIDO, Escenario B 5 Hz): ademas de que la
-        % prediccion se mueva y el sensor este plano, exige que ambos DISCREPEN
-        % de verdad. En el 2do flanco ON (250 ms) el sensor quedo plano 5
-        % muestras con residuo real de solo 0.095-0.140 A (sensor y EKF cayendo
-        % juntos desde el techo iL_max): pred_moved && i_flat se cumplia ->
-        % sensor rechazado 1 ms (n_confirm=50) -> el lazo cayo al EKF (9.27 A
-        % vs 10.88 A reales) y el duty subio 0.473 -> 0.608 => pico de 12.44 A
-        % (el 1er flanco, con 4 muestras stuck < n_drop=5, quedo limpio en
-        % 9.90 A). Ruido residuo sano observado: <= 0.21 A; umbral 0.5 A = 2.3x
-        % ese pico. Un sensor VERDADERAMENTE pegado diverge > 0.5 A en < 50 us
-        % ante los pasos de 4.95 A de este escenario, sin retrasar deteccion.
+        % Exigir además que sensor y predicción discrepen de verdad
+        % (evita rechazar un sensor sano por ruido residual).
         if isfield(s, 'stuck_resid_min')
             stuck_resid_min = s.stuck_resid_min;   % [A] override via config
         else

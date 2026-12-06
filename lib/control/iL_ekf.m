@@ -1,39 +1,26 @@
 function [iL_hat, varargout] = iL_ekf(vC_meas, d_prev, i_in_meas) %#codegen
-%IL_EKF  EKF aumentado [iL; vC; G] con medicion de corriente OPCIONAL.
+%IL_EKF  EKF aumentado [iL; vC; G] con medición de corriente opcional.
 %
-%  Mejora sobre v2 (validado en banco Python contra iL real, ekf_diag_iter.py):
+%  (A) Solo vC (sensorless puro, i_in_meas ausente o NaN):
+%      La carga solo es observable en el transitorio del escalón (en régimen
+%      vC=Vin/(1-d) es independiente de R), así que iL hereda el error de G
+%      hasta que el siguiente escalón la re-engancha.
 %
-%  (A) SOLO vC (sensorless puro, i_in_meas ausente o NaN):
-%      Identico a v2 pero con adaptacion de Q_G afinada (alphaG 6000->25000,
-%      maxG 200->500). Baja el RMSE de regimen de 1.49 A a ~0.70 A (10.5%)
-%      sobre los datos reales. ES EL TECHO FISICO desde (vC,d): la carga SOLO
-%      es observable en el transitorio del escalon (en regimen vC=Vin/(1-d)
-%      es independiente de R en un boost casi ideal), asi que iL hereda el
-%      error de G hasta que el siguiente escalon la re-engancha. NINGUN ajuste
-%      de filtro baja de ~0.65 A con una sola medida. Demostrado.
-%
-%  (B) CON corriente de entrada (i_in_meas = lectura del shunt de entrada):
-%      En un boost  i_in == iL  (la corriente de entrada ES la del inductor).
-%      Casi todo boost ya tiene un shunt de entrada/switch para proteccion de
-%      sobrecorriente (OCP); reutilizarlo da la SEGUNDA medida que vuelve la
-%      carga PLENAMENTE observable -> sin lag de transitorio, robusto ante
-%      CUALQUIER perturbacion no modelada. Banco: RMSE 0.024 A = 0.37% (cumple
-%      la spec <0.9% y se acerca al 0.1%). Esta es la UNICA via fisica para la
-%      meta: con una sola medida de vC es imposible por observabilidad.
+%  (B) Con corriente de entrada (i_in_meas = lectura del shunt de entrada):
+%      En un boost i_in == iL; esa segunda medida vuelve la carga
+%      plenamente observable, sin lag de transitorio.
 %
 %  z = vC                 -> H = [0 1 0]        (modo A)
-%  z = [vC; i_in]         -> H = [0 1 0; 1 0 0] (modo B, i_in_meas valido)
+%  z = [vC; i_in]         -> H = [0 1 0; 1 0 0] (modo B, i_in_meas válido)
 %
 %  Reinicio:  clear iL_ekf
-%  Autor: EsquemaCircuitalPredictivo — Universidad Distrital FJC, 2026
 
     if nargin < 3, i_in_meas = NaN; end
     use_imeas = isfinite(i_in_meas);
 
     persistent ekf
     if isempty(ekf)
-        % RT-safe: parametros constantes (NO boost_config_sim: tiene asserts,
-        % compute_equilibrium y construye estructuras no codegen-friendly).
+        % RT-safe: parámetros constantes (boost_config_sim no es codegen-safe).
         p = boost_rt_constants();
         ekf.Ts=p.Ts; ekf.L=p.L; ekf.C=p.C;
         ekf.rL=p.rL;
@@ -50,19 +37,13 @@ function [iL_hat, varargout] = iL_ekf(vC_meas, d_prev, i_in_meas) %#codegen
         ekf.R_vc  = p.ekf.sigma_vC_meas^2;       % ruido medida vC
         ekf.R_iin = p.ekf.sigma_iin_meas^2;      % ruido medida shunt (B)
 
-        % --- ANCLA DE BALANCE DE POTENCIA (modo A, sensorless) ---------------
-        % Sin shunt, iL es NO observable desde vC en regimen (Vin=Dp*vC para
-        % CUALQUIER carga) -> G deriva y, en lazo cerrado con el MPC, iL_hat se
-        % RIELA al piso (banco 2026-07-23: iL_real=7.5 A, iL_hat_inloop=1.44 A).
-        % La fisica que SI liga iL a la carga es el balance de potencia
-        % Pin=Pout  ->  Vin*iL = vC^2/R = G*vC^2  ->  iL = G*vC^2/Vin.
-        % Se inyecta como PSEUDO-MEDIDA SUAVE en el canal 2 (el mismo que usa el
-        % shunt cuando existe): ancla la MEDIA de iL_hat al valor coherente con
-        % la potencia SIN pretender seguir el rizado (peso bajo -> R_anchor alto).
-        % anchor_w=0 reproduce EXACTAMENTE el comportamiento previo (canal 2 off).
-        % Validado (ekf_bench, datos reales con perturbacion): sesgo 0.73 -> ~0 A,
-        % iL_hat_mean 6.2 -> 7.0 A (real 6.95); ya no riela. NO sustituye al shunt
-        % (el shunt da 0.04 A RMSE); es la mejor mitigacion sensorless posible.
+        % --- Ancla de balance de potencia (modo A, sensorless) ---
+        % Sin shunt, iL no es observable desde vC en régimen (Vin=Dp*vC para
+        % cualquier carga): G deriva y iL_hat rielea al piso en lazo cerrado.
+        % La física que liga iL a la carga es Pin=Pout -> iL = G*vC^2/Vin.
+        % Se inyecta como pseudo-medida suave en el canal 2: ancla la media
+        % de iL_hat al valor coherente con la potencia sin seguir el rizado.
+        % anchor_w=0 desactiva el canal 2 (comportamiento previo).
         ekf.anchor_w  = p.ekf.anchor_w;
         ekf.R_anchor  = p.ekf.R_anchor^2;
         ekf.vc_pre_n = p.ekf.vc_prefilter_n;
@@ -77,9 +58,7 @@ function [iL_hat, varargout] = iL_ekf(vC_meas, d_prev, i_in_meas) %#codegen
         ekf.Gmin=1/Rmax; ekf.Gmax=1/Rmin;
         ekf.R_load = p.R;  % resistencia de carga nominal (para ancla sensorless)
 
-        % adaptacion de Q_G AFINADA (banco: alphaG 25000, maxG 500, thr 0.01
-        % -> regimen 0.70 A, sesgo -0.06 A; rodilla ROBUSTA, no el minimo
-        % al borde de la inestabilidad que daba alphaG=50000).
+        % Adaptación de Q_G
         ekf.adapt.enabled = p.ekf.adapt_enabled>0;
         ekf.adapt.thresh  = p.ekf.adapt_vC_thresh;
         ekf.adapt.alphaG  = p.ekf.adapt_alphaG;
@@ -88,20 +67,14 @@ function [iL_hat, varargout] = iL_ekf(vC_meas, d_prev, i_in_meas) %#codegen
 
         ekf.update_enable=logical(p.ekf_update_enable);
 
-        % --- Fase D (plan_v3_inloop): ACOTADO de la ganancia de Kalman en G ---
-        % La carga G es casi NO observable desde solo vC en regimen
-        % (analysis_v3_inloop: cond(O)~6e6, polo del error en |z|=1). Cuando S
-        % se mal-condiciona (transitorio brusco / d->0.9), K(3) puede dispararse
-        % e inyectar un salto en G -> iL_hat salta -> reaviva el acoplamiento con
-        % el MPC. Clamp DURO de |K(3)| garantiza |dG/paso| acotado sin importar el
-        % condicionamiento. Inf = desactivado (compatibilidad).
+        % Acotado de la ganancia de Kalman en G: la carga G es casi no
+        % observable desde solo vC en régimen; si S se mal-condiciona, K(3)
+        % puede dispararse e inyectar un salto en G. Inf = desactivado.
         ekf.K_G_max = p.ekf.K_G_max;
 
-        % --- Fase C (plan_v3_inloop): COMPENSACION DE RETARDO de computo ---
-        % El EKF predice con d_prev (un paso). Si el retardo neto PWM+ADC+DSP es
-        % > 1 paso, propagar el estado delay_steps adicionales con el mismo d_prev
-        % alinea iL_hat con el instante en que el MPC lo consume. 0 = sin retardo
-        % extra (comportamiento actual, validado).
+        % Compensación de retardo de cómputo: propaga el estado
+        % delay_steps adicionales con el mismo d_prev para alinear iL_hat con
+        % el instante en que el MPC lo consume. 0 = sin retardo extra.
         ekf.delay_steps = p.ekf.delay_steps;
     end
 
@@ -131,11 +104,10 @@ function [iL_hat, varargout] = iL_ekf(vC_meas, d_prev, i_in_meas) %#codegen
         sclG=1+ekf.adapt.alphaG*exc; if sclG>ekf.adapt.maxG,sclG=ekf.adapt.maxG; end
     else, sclG=1; end
     Qk=ekf.Q; Qk(3,3)=Qk(3,3)*sclG;
-    % Sensorless: subir ruido de proceso de G para que converja más rápido
-    % durante transitorios de carga. Con shunt, G se corrige via i_in;
-    % sin shunt, G solo se corrige via vC (casi no observable en régimen).
+    % Sensorless: subir el ruido de proceso de G para que converja más
+    % rápido durante transitorios de carga (con shunt, G se corrige vía i_in).
     if ~use_imeas
-        Qk(3,3) = Qk(3,3) * 3.0;  % 3x más ruido → G rastrea más rápido
+        Qk(3,3) = Qk(3,3) * 3.0;  % 3x más ruido -> G rastrea más rápido
     end
     P=F*ekf.P*F.'+Qk; P=0.5*(P+P.');
 
@@ -154,14 +126,9 @@ function [iL_hat, varargout] = iL_ekf(vC_meas, d_prev, i_in_meas) %#codegen
         z2   = i_in_meas;               % shunt real: carga plenamente observable
         Riin = ekf.R_iin;
     elseif ekf.anchor_w > 0
-        % Sensorless: ancla de balance de potencia.
-        % IMPORTANTE: usar R CONOCIDO (p.R=10ohm), NO el G estimado.
-        % El esquema anterior (z2 = G*vC^2/Vin) era circular:
-        %   G -> iL_hat -> MPC -> D -> vC -> anchor(G) -> G
-        % En régimen con vC constante, G no es observable y diverge,
-        % causando iL_hat sesgado ~42% bajo (2.5A vs real 4.25A).
-        % Con R fija: z2 = Dp*vC^2/(R*Vin) = Pout/(Vin) = iL teórico.
-        % Esto ancla iL_hat al valor de equilibrio correcto SIN crear lazo.
+        % Sensorless: ancla de balance de potencia con R conocida (p.R).
+        % Usar G estimado sería circular (G -> iL_hat -> MPC -> D -> vC ->
+        % anchor(G) -> G); con R fija, z2 = Dp*vC^2/(R*Vin) = Pout/Vin.
         eff_w = min(ekf.anchor_w, 0.25);
         R_known = ekf.R_load;  % resistencia de carga nominal [ohm]
         z2   = vC_use*vC_use/(R_known*Vin);
@@ -176,7 +143,7 @@ function [iL_hat, varargout] = iL_ekf(vC_meas, d_prev, i_in_meas) %#codegen
 
     S=H*P*H.'+Rm;
     K=(P*H.')/S;
-    % Fase D: acotar la ganancia del canal de carga (col vC -> estado G = K(3,1))
+    % Acotar la ganancia del canal de carga (col vC -> estado G = K(3,1))
     if isfinite(ekf.K_G_max)
         if K(3,1) >  ekf.K_G_max, K(3,1)= ekf.K_G_max; end
         if K(3,1) < -ekf.K_G_max, K(3,1)=-ekf.K_G_max; end
@@ -201,10 +168,8 @@ function [iL_hat, varargout] = iL_ekf(vC_meas, d_prev, i_in_meas) %#codegen
     ekf.x=x_new; ekf.P=P;
     beta=0.2; ekf.adapt.f_innov=beta*ekf.adapt.f_innov+(1-beta)*innov_vC;
 
-    % --- Fase C: compensacion de retardo (propagar iL_hat delay_steps adelante)
-    % SOLO la salida iL_hat (no se persiste): alinea la corriente que recibe el
-    % MPC con el instante de actuacion. Usa la MISMA dinamica de prediccion con
-    % el d_prev vigente. delay_steps=0 -> iL_hat = x_new(1) (sin cambio).
+    % Compensación de retardo: propaga iL_hat delay_steps adelante (solo la
+    % salida, no se persiste). delay_steps=0 -> sin cambio.
     iL_hat = x_new(1); vC_h = x_new(2); G_h = x_new(3);
     for s = 1:ekf.delay_steps
         iL_n = iL_hat + (Ts/L)*(Vin - r_eff*iL_hat - Dp*vC_h - Dp*Vf);

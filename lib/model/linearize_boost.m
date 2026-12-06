@@ -2,7 +2,7 @@ function [Ac, Bc, Cc, Ad, Bd, Cd] = linearize_boost(p, Vref_override, iL_actual,
 %LINEARIZE_BOOST  Jacobianos (Ac,Bc,Cc) en (x*,u*) y versión discreta ZOH.
 %  Versión DCM-aware: detecta modo de operación y ajusta Bd para DCM.
 %
-%  Ecuación (2.7)-(2.8) — 05_Metodologia.tex, Sección Linealización.
+%  Ecuaciones (2.7)-(2.8) y su versión discreta ZOH (Sección Linealización).
 %  Para el punto canónico (Vref=24, D*=0.5, Vin=12, L=88u, C=3300u, R=10):
 %      Ac = [ 0      -D'*/L ;      = [ 0        -5681.8 ;
 %             D'*/C  -1/(RC)]         2500     -500    ]  [rad/s]
@@ -25,7 +25,7 @@ function [Ac, Bc, Cc, Ad, Bd, Cd] = linearize_boost(p, Vref_override, iL_actual,
 %    Ac,Bc,Cc  — modelo continuo linealizado (2x2, 2x1, 2x2)
 %    Ad,Bd,Cd  — discretización ZOH con período p.Ts (Cd = Cc)
 %
-%  Autor: Proyecto Tesis MPC-Boost — 2026
+
 
     if nargin < 2 || isempty(Vref_override)
         Vref_use = p.Vref;

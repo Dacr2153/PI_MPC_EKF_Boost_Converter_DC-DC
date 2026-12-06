@@ -1,19 +1,19 @@
 function rw = gain_scheduler(G_hat, rw_prev, p) %#codegen
-%GAIN_SCHEDULER  ST-2 del plan: auto-resintonizacion del peso rw del MPC segun la
-%                carga OBSERVADA por el EKF (G del canal B / shunt).
+%GAIN_SCHEDULER  Auto-resintonizacion del peso rw del MPC segun la
+%                carga observada por el EKF (G del canal B / shunt).
 %
 %  El controlador "se re-sintoniza solo": lee la carga estimada G_hat y elige el
-%  peso rw del MPC interpolando una tabla escalonada rw(G) (pr.sched.*, validada
-%  offline/Simulink). Incluye:
+%  El controlador lee la carga estimada G_hat y elige el peso rw del MPC
+%  interpolando una tabla escalonada rw(G) (pr.sched.*). Incluye:
 %    - filtro EMA de G  -> histeresis (no perseguir el rizado del estimador),
 %    - rate-limit de rw -> transicion SUAVE (no excitar el cero de fase no minima),
 %    - saturacion [rw_min, rw_max] -> nunca sale del rango seguro.
 %
 %  Con pr.sched.enable=false devuelve el rw fijo de config (comportamiento actual)
-%  -> activar SOLO tras validar cada punto del mapa en Simulink.
-%
+%  Con pr.sched.enable=false devuelve el rw fijo de config.
+%  Activar solo tras validar cada punto del mapa en Simulink.
 %  DEPENDE DEL SHUNT: sin sensor, G no es observable -> G_hat no es fiable -> el
-%  schedule no tiene base. Con shunt, G_hat sigue la carga en tiempo real.
+%  Depende del shunt: sin sensor, G no es observable y el schedule no tiene base.
 %
 %  Entradas:
 %    G_hat    conductancia de carga estimada por el EKF [S] (= x(3) de iL_ekf)
@@ -23,14 +23,14 @@ function rw = gain_scheduler(G_hat, rw_prev, p) %#codegen
 %    rw       peso del MPC a usar este paso (H = phi_phi + rw*I)
 %
 %  Reinicio:  clear gain_scheduler
-%  Autor: EsquemaCircuitalPredictivo — Universidad Distrital FJC, 2026
+
 
     if nargin < 3 || isempty(p)
         p = boost_rt_constants();
     end
     s = p.sched;
 
-    % --- OFF -> rw fijo de config (comportamiento historico, byte-exacto) ---
+% --- OFF -> rw fijo de config ---
     if ~s.enable
         rw = p.rw;
         return;

@@ -1,23 +1,22 @@
 function [d_safe, status] = overcurrent_supervisor(iL_hat, d_cmd) %#codegen
-%OVERCURRENT_SUPERVISOR  Limitador de corriente (modo CC) con el iL PRECISO.
+%OVERCURRENT_SUPERVISOR  Limitador de corriente (modo CC) con el iL estimado.
 %
-%  Protege contra sobreamperaje usando el iL_hat PRECISO (de v3, que SI ve los
-%  picos reales ~12 A). Estructura CV/CC estandar de fuentes conmutadas:
+%  Protege contra sobreamperaje usando iL_hat (estimación del EKF). Estructura
+%  CV/CC estándar de fuentes conmutadas:
 %
-%    - Por DEBAJO del umbral CC (iL_hat <= iL_cc): NO toca el duty. La
-%      regulacion de tension queda EXACTAMENTE como el baseline estable.
-%    - Por ENCIMA (iL_hat > iL_cc): foldback PROPORCIONAL de una sola via,
-%      reduce el duty ~Kp_cc*(iL_hat - iL_cc) -> mantiene iL cerca del limite
-%      (constant-current). En un boost, MENOS duty -> MENOS iL.
-%    - Trip DURO con histeresis (iL_hat > iL_hard): recorte fuerte d_drop,
+%    - Por debajo del umbral CC (iL_hat <= iL_cc): no toca el duty, la
+%      regulación de tensión queda intacta.
+%    - Por encima (iL_hat > iL_cc): foldback proporcional de una sola vía,
+%      reduce el duty ~Kp_cc*(iL_hat - iL_cc) -> mantiene iL cerca del límite
+%      (constant-current). En un boost, menos duty -> menos iL.
+%    - Trip duro con histéresis (iL_hat > iL_hard): recorte fuerte d_drop,
 %      latcheado hasta que iL_hat baja de iL_cc.
 %
-%  Es una NO-LINEALIDAD DE UNA VIA (solo recorta), no realimentacion continua:
-%  por eso NO genera el ciclo limite que producia meter el iL preciso en el
-%  lazo interior de regulacion. Estable por construccion.
+%  Es una no-linealidad de una vía (solo recorta), no realimentación continua,
+%  por lo que no introduce lazo en la regulación de tensión.
 %
-%  ENTRADAS:  iL_hat  estimacion PRECISA de iL [A] (salida de v3)
-%             d_cmd   duty del controlador de tension [-]
+%  ENTRADAS:  iL_hat  estimación de iL [A]
+%             d_cmd   duty del controlador de tensión [-]
 %  SALIDAS:   d_safe  duty protegido [-]
 %             status  0=inactivo, 1=CC foldback, 2=trip duro
 %
@@ -25,7 +24,6 @@ function [d_safe, status] = overcurrent_supervisor(iL_hat, d_cmd) %#codegen
 %  comparador por HARDWARE sobre la corriente del switch (no negociable).
 %
 %  Reinicio:  clear overcurrent_supervisor
-%  Autor: EsquemaCircuitalPredictivo — Universidad Distrital FJC, 2026
 
     pr   = boost_rt_constants();
     prot = pr.prot;

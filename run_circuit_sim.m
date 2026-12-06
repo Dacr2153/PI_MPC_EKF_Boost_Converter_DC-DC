@@ -3,8 +3,8 @@ function simOut = run_circuit_sim(opts)
 %
 %  Requiere que el modelo .slx exista en models/. Si no existe, lanza error;
 %  para generarlo, invocar build_circuit_model() primero.
-%  Usa la copia LOCAL de los archivos de control en EsquemaCircuital/lib/
-%  (autocontenida — la carpeta se puede transportar sin ProgramTesis).
+%  Usa la copia local de los archivos de control en lib/ (autocontenida:
+%  la carpeta se puede transportar de forma independiente).
 %
 %  USO:
 %      simOut = run_circuit_sim();
@@ -16,14 +16,12 @@ function simOut = run_circuit_sim(opts)
 %      plot_results   logical  figura iL/vC/Duty (default true)
 %
 %  Salida: objeto Simulink.SimulationOutput con logsout (iL, vC, Duty, Vref).
-%
-%  Autor: Plan de corrección — Universidad Distrital FJC, 2026
 
     if nargin < 1, opts = struct(); end
     if ~isfield(opts,'force_rebuild'), opts.force_rebuild = false; end
     if ~isfield(opts,'plot_results'),  opts.plot_results  = true;  end
-    % El replay/observador usa el shunt (i_in==iL) por defecto -> el estimado
-    % SIGUE las perturbaciones. false = replay sensorless (limite fisico).
+    % El replay/observador usa el shunt (i_in==iL) por defecto: el estimado
+    % sigue las perturbaciones. false = replay sensorless (límite físico).
     if ~isfield(opts,'replay_use_shunt'), opts.replay_use_shunt = true; end
 
     here = fileparts(mfilename('fullpath'));
@@ -45,8 +43,7 @@ function simOut = run_circuit_sim(opts)
     end
     if ~isfield(opts,'Tstop'), opts.Tstop = p.Tstop; end
 
-    % Localizar / generar modelo (opts.model permite variantes, p.ej. la copia
-    % con drivers de perturbacion Boost_Circuit_MPC_dist para la disturbance_suite)
+    % Localizar / generar modelo (opts.model permite variantes)
     if isfield(opts,'model') && ~isempty(opts.model), mdl = opts.model; else, mdl = 'Boost_Circuit_MPC_sensor'; end
     slx     = fullfile(here, 'models', [mdl '.slx']);
     if ~exist(slx, 'file')
@@ -168,18 +165,13 @@ function plot_results(simOut, p)
         emax_ss  = max(abs(err(idx_ss)));
     end
 
-    % --- v3 (estimador PRECISO) para superponer en la Figura 1 ---------
-    % Corre v3 desacoplado sobre (vC,d) logueados (igual que el replay
-    % offline de mas abajo) para mostrar EN LA MISMA grafica del sistema la
-    % corriente real (azul), el estimado del lazo/control (rojo, plano v1) y
-    % el observador preciso v3 (verde). Asi la figura principal es
-    % autoexplicativa: la precision vive en la curva verde.
-    % El observador usa el SHUNT (canal B): en un boost i_in == iL, asi que la
-    % corriente logueada del sensor se re-alimenta como 3er argumento del EKF ->
-    % la carga es PLENAMENTE observable y el estimado SIGUE las perturbaciones
-    % (RMSE ~0.02 A vs ~2.4 A del replay sensorless con NaN). Poner
-    % opts.replay_use_shunt=false vuelve al replay sensorless (prueba del limite
-    % fisico: solo vC,d -> el estimado NO puede seguir los escalones).
+    % --- v3 (estimador preciso) para superponer en la figura 1 ---------
+    % Corre v3 desacoplado sobre (vC, d) logueados, para mostrar en la misma
+    % gráfica la corriente real, el estimado del lazo y el observador preciso.
+    % El observador usa el shunt (canal B): en un boost i_in == iL, así que la
+    % corriente logueada se re-alimenta como 3er argumento del EKF y la carga
+    % es plenamente observable. opts.replay_use_shunt=false vuelve al replay
+    % sensorless (solo vC, d).
     replay_use_shunt = ~isfield(p,'replay_use_shunt') || p.replay_use_shunt;
     iL_hat_v3_fig = [];
     if ~isempty(iL) && exist('iL_ekf','file') == 2
@@ -226,9 +218,8 @@ function plot_results(simOut, p)
         end
         grid on; ylabel('i_L [A]'); legend('Location','best');
     subplot(nrows,1,3);
-        % Error del OBSERVADOR (verde) si está disponible: e = iL_real - iL_hat_v3.
-        % Con shunt sigue la carga -> error ~±0.05 A (vs la onda cuadrada ±6 A del
-        % estimado del control en lazo, que se muestra en gris fino de referencia).
+        % Error del observador (verde) si está disponible: e = iL_real - iL_hat_v3.
+        % En gris fino, el error del estimado del control en lazo.
         if ~isempty(iL_hat_v3_fig)
             err_obs = iL.Data(:) - iL_hat_v3_fig(:);
             if have_pred
@@ -350,8 +341,7 @@ function plot_results(simOut, p)
         fprintf('     -- Error de predicción (50%% último, régimen) --\n');
         fprintf('       RMSE = %.4f A   MAE = %.4f A   |e|_max = %.4f A\n', rmse_ss, mae_ss, emax_ss);
 
-        % Exportar las métricas a un .mat junto a la figura, para reuso
-        % en la tesis (tablas comparativas) sin tener que re-simular.
+        % Exportar las métricas a un .mat junto a la figura.
         metrics = struct( ...
             'rmse', rmse, 'mae', mae, 'emax', emax, ...
             'rmse_ss', rmse_ss, 'mae_ss', mae_ss, 'emax_ss', emax_ss, ...
@@ -360,13 +350,9 @@ function plot_results(simOut, p)
     end
     fprintf('     Duty_final  = %.3f\n', Duty.Data(end));
 
-    % ============================================================
-    % DIAGNOSTICO: REPLAY OFFLINE del EKF v3 (2026-06-14)
-    % ============================================================
-    % REPLAY OFFLINE del EKF v3 sobre (vC, d) logueados: corre el
-    %     estimador FUERA del lazo para medir su exactitud real sin que
-    %     realimente al control. Si iL_hat_off sigue a iL_real, el EKF es
-    %     correcto y el problema en lazo cerrado es solo el acoplamiento.
+    % --- Replay offline del EKF ------------------------------------------
+    % Corre el estimador fuera del lazo sobre (vC, d) logueados, para medir
+    % su exactitud sin que realimente al control.
     if ~isempty(iL) && exist('iL_ekf','file') == 2
         try
             t_grid = iL.Time(:);
@@ -390,8 +376,8 @@ function plot_results(simOut, p)
             % Guardar para graficar la exactitud del estimador
             out_dir2 = fullfile(fileparts(mfilename('fullpath')),'results');
             save(fullfile(out_dir2,'ekf_offline_replay.mat'), 't_grid','iL_hat_off','err_off','-v6');
-            % Exportar señales CRUDAS a CSV (legibles fuera de MATLAB) para
-            % diseñar/validar el estimador contra la corriente real.
+            % Exportar señales crudas a CSV (legibles fuera de MATLAB).
+            % Columnas: t[s], iL_real[A], vC[V], d[-], iL_hat_inloop[A]
             % Columnas: t[s], iL_real[A], vC[V], d[-], iL_hat_inloop[A]
             try
                 iLh_g = interp1(iL_hat.Time(:), iL_hat.Data(:), t_grid, 'previous','extrap');

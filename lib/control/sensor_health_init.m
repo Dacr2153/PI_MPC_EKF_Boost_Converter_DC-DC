@@ -6,7 +6,7 @@ function st = sensor_health_init(N) %#codegen
 %  (prediccion): el sistema arranca SIEMPRE en sensorless y solo adopta el
 %  sensor tras n_confirm muestras sanas consecutivas -> arranque seguro.
 %
-%  Autor: EsquemaCircuitalPredictivo — Universidad Distrital FJC, 2026
+
     st = struct( ...
         'buf',      zeros(1, N), ...   % ventana de lecturas del sensor [A]
         'pbuf',     zeros(1, N), ...   % ventana de la prediccion iL del EKF [A]

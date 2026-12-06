@@ -11,8 +11,7 @@ function dU = qp_cd_box(H, f, lb, ub) %#codegen
 %  Complejidad: O(n^2 * max_iter) con n = Nc = 3.
 %
 %  Referencia: Bertsekas (1999), "Nonlinear Programming" Sec. 2.7,
-%  Athena Scientific.  Aplicable al QP de Wang (2009) por ser H PD y
-%  restricciones de caja separables por coordenada.
+%  Athena Scientific.
 %
 %  ENTRADAS:
 %    H    — Hessiana (Nc x Nc), definida positiva
@@ -23,7 +22,7 @@ function dU = qp_cd_box(H, f, lb, ub) %#codegen
 %  SALIDA:
 %    dU   — solución óptima (Nc x 1)
 %
-%  Autor: Proyecto Tesis MPC-Boost — Universidad Distrital FJC, 2026
+
 
 H  = full(H);
 Hd = diag(H);                            % H(i,i) >= rw > 0 (garantizado)

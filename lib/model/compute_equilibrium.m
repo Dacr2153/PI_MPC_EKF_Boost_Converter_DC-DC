@@ -1,7 +1,7 @@
 function [x_star, u_star] = compute_equilibrium(Vref, p) %#codegen
 %COMPUTE_EQUILIBRIUM  Punto de equilibrio (x*, u*) dado Vref y parámetros p.
 %
-%  Ecuaciones (2.5)-(2.6) — 05_Metodologia.tex, Sec. Punto de Equilibrio:
+%  Ecuaciones (2.5)-(2.6):
 %     u*  = 1 - Vin / Vref
 %     iL* = Vin / ( (1-u*)^2 * R )
 %     vC* = Vref
@@ -14,7 +14,7 @@ function [x_star, u_star] = compute_equilibrium(Vref, p) %#codegen
 %    x_star = [iL*; vC*]   estado de equilibrio (2x1)
 %    u_star = D*           ciclo de trabajo de equilibrio (escalar)
 %
-%  Autor: Proyecto Tesis MPC-Boost — 2026
+
 
     if ~(Vref > p.Vin)
         error('compute_equilibrium: Vref (%.2f V) debe ser > Vin (%.2f V)', Vref, p.Vin);
