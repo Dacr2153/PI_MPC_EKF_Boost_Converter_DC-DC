@@ -19,7 +19,6 @@ Controlador L-MPC (Model Predictive Control de Horizonte Largo) para convertidor
 11. [Parámetros y configuración](#11-parámetros-y-configuración)
 12. [Guía para modificaciones seguras](#12-guía-para-modificaciones-seguras)
 13. [Ejecución y validación](#13-ejecución-y-validación)
-14. [Compatibilidad OPAL-RT](#14-compatibilidad-opal-rt)
 
 ---
 
@@ -947,32 +946,3 @@ run_circuit_sim(struct('model','Boost_Circuit_MPC','Tstop',0.1))
 % Reconstruir el .slx desde cero (requiere Simscape Electrical)
 build_circuit_model(struct('open', false, 'Tstop', 0.1))
 ```
-
----
-
-## 14. Compatibilidad OPAL-RT
-
-### 14.1 Checklist de codegen
-
-- [x] Todas las funciones de control tienen `#%codegen`
-- [x] Sin `try/catch` fuera de `coder.target('MATLAB')`
-- [x] Sin `evalin`/`assignin` fuera de `coder.target('MATLAB')`
-- [x] Sin `fopen`/`fprintf` fuera de `coder.target('MATLAB')`
-- [x] Buffers con tamaño fijo (`sensor_health_init(8)`)
-- [x] Structs con layouts deterministas
-- [x] Sin memoria dinámica en el lazo de control
-- [x] Parámetros sincronizados entre `boost_config_sim`, `boost_config_rt`, `boost_rt_constants`
-
-### 14.2 Verificaciones pendientes (requieren hardware OPAL-RT)
-
-| Verificación | Qué comprobar |
-|--------------|---------------|
-| Target codegen | `ert.tlc` o `opal_main.tlc` configurado en el `.slx` |
-| Sample time | Charts MPC y Predictor a 20 µs |
-| Simscape blocks | MOSFET, Diode, L, C soportados por OPAL-RT |
-| `expm` de 2×2 | Soportado por el target de codegen |
-| RAM usage | Persistentes + structs dentro de límites del hardware |
-
----
-
-*Documento generado para el proyecto de tesis — Universidad Distrital FJC, 2026.*
