@@ -946,3 +946,20 @@ run_circuit_sim(struct('model','Boost_Circuit_MPC','Tstop',0.1))
 % Reconstruir el .slx desde cero (requiere Simscape Electrical)
 build_circuit_model(struct('open', false, 'Tstop', 0.1))
 ```
+
+---
+
+## Licencia
+
+Todos los derechos reservados. (c) 2026 David Colorado (Dacr2153).
+
+Este repositorio se publica unicamente para consulta, estudio e investigacion
+academica. No se autoriza su reproduccion, distribucion, modificacion, obras
+derivadas ni ningun uso comercial sin autorizacion escrita previa del autor.
+Consulte el archivo [LICENSE](LICENSE) para los terminos completos.
+
+Para citarlo en trabajos academicos:
+
+> D. Colorado, PI_MPC_EKF_Boost_Converter_DC-DC, Universidad Distrital
+> Francisco Jose de Caldas, 2026. Disponible en:
+> https://github.com/Dacr2153/PI_MPC_EKF_Boost_Converter_DC-DC

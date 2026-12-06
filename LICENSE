@@ -1,0 +1,52 @@
+LICENCIA DE USO — TODOS LOS DERECHOS RESERVADOS
+
+Copyright (c) 2026 David Colorado (GitHub: Dacr2153)
+Proyecto: PI_MPC_EKF_Boost_Converter_DC-DC
+Universidad Distrital Francisco José de Caldas
+
+1. OBJETO
+   Este repositorio, incluyendo su código fuente (.m), modelos (.slx),
+   documentación y archivos relacionados, se publica bajo TODOS LOS
+   DERECHOS RESERVADOS. La publicación en GitHub no implica cesión ni
+   renuncia de ningún derecho de propiedad intelectual del autor.
+
+2. PERMISOS
+   Se concede de forma gratuita y permanente el derecho a:
+   a) Consultar el repositorio y leer su contenido.
+   b) Ejecutar el código, sin modificación, con fines de estudio,
+      investigación o formación académica personal.
+   c) Citar este trabajo en una tesis, monografía, artículo u otra
+      publicación académica, siempre que se mencione el autor, el
+      nombre del repositorio y su dirección URL.
+
+3. PROHIBICIONES
+   Queda prohibido, sin autorización escrita previa y expresa del autor:
+   a) Reproducir, copiar, distribuir o republicar total o parcialmente
+      este código en cualquier medio o soporte.
+   b) Modificar el código, crear obras derivadas o realizar trabajos
+      sobre él, y publicarlos o distribuirlos.
+   c) Usar este código con fines comerciales, directa o indirectamente,
+      incluida su inclusión en productos, servicios o materiales
+      pagados.
+   d) Suprimir, ocultar o alterar los avisos de autoría, el nombre del
+      autor o los términos de esta licencia.
+   e) Presentar este código o sus derivados como trabajo propio ante
+      cualquier institución, concurso o cliente.
+
+4. GARANTÍA Y RESPONSABILIDAD
+   EL CÓDIGO SE PROPORCIONA "TAL CUAL", SIN GARANTÍA DE NINGÚN TIPO,
+   expresa o implícita, incluidas las garantías de comerciabilidad,
+   idoneidad para un fin concreto e infracción de derechos. El autor
+   no será responsable de ningún daño, pérdida o consecuencia derivada
+   del uso o la imposibilidad de uso de este repositorio.
+
+5. DERECHOS DE TERCEROS
+   Esta licencia no otorga derecho alguno sobre nombres, marcas,
+   logotipos o trabajos de terceros que pudieran mencionarse en el
+   repositorio.
+
+6. CIERRE
+   El uso de este repositorio implica la aceptación plena de estos
+   términos. Quien no los acepte debe abstenerse de usar el código.
+   Para solicitar una autorización de uso, abrir un issue en el
+   repositorio o contactar directamente al autor.
